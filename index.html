@@ -256,9 +256,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft
 
 <!-- 第3关：填空（优先抽取第1、2关常错字与历史高频错字，共15道实战题） -->
 <div id="stage3Box" style="display:none;">
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-<span style="font-size:12px; font-weight:800; color:#0284c7; background:#e0f2fe; padding:3px 9px; border-radius:8px;">第3关 · 错字专项选词填空（15题）</span>
-<span id="s3Progress" style="font-size:12px; font-weight:700; color:#64748b;">第 1 / 15 题</span>
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:4px;">
+<span id="s3HeaderBadge" style="font-size:12px; font-weight:800; color:#0284c7; background:#e0f2fe; padding:3px 9px; border-radius:8px;">第3关 · 错字专项选词填空（20题）</span>
+<div style="display:flex; align-items:center; gap:6px;">
+<span id="s3LiveAccuracyBadge" style="font-size:12px; font-weight:800; color:#059669; background:#dcfce7; border:1px solid #86efac; padding:3px 8px; border-radius:8px;">正确率：0% (0/0)</span>
+<span id="s3Progress" style="font-size:12px; font-weight:700; color:#64748b;">第 1 / 20 题</span>
+</div>
 </div>
 <div id="s3FocusBanner" style="font-size:12px; color:#9f1239; background:#ffe4e6; border:1px solid #fecdd3; padding:6px 10px; border-radius:8px; margin-bottom:8px; font-weight:700;">
 🎯 优先抓出第1、2关出错的字 + 历史高频错字进行专项考测！
@@ -1051,12 +1054,13 @@ function buildDynamicDailyPassages() {
 }
 
 function rebuildDaily30() {
+  const dailyTargetCount = currentScope === 'P5' ? 15 : 30;
   let strictObjs = getStrictUnknownPool();
-  // 若不会字本为空，默认加载当前年级前 20 个核心生字供孩子直接闯关练习，确保第1关随时可点！
+  // 若不会字本为空，默认加载当前年级核心生字供孩子直接闯关练习，确保第1关随时可点！
   if (strictObjs.length === 0) {
-    strictObjs = getScopeCharPool().slice(0, 20);
+    strictObjs = getScopeCharPool().slice(0, dailyTargetCount);
   }
-  daily30List = strictObjs.slice(0, 30);
+  daily30List = strictObjs.slice(0, dailyTargetCount);
   s1Idx = 0;
   s2Queue = shuffle([...daily30List]);
 
@@ -1292,10 +1296,11 @@ function buildStage3Questions() {
     }
   });
 
-  // 3. 若候选仍不足 15 个，从当前年级池中补充
-  if (candidateMap.size < 15) {
+  const s3TargetCount = currentScope === 'P5' ? 15 : 20;
+  // 3. 若候选仍不足目标题数，从当前年级池中补充
+  if (candidateMap.size < s3TargetCount) {
     shuffle(scopePool).forEach(item => {
-      if (candidateMap.size < 25 && !candidateMap.has(item.ch)) {
+      if (candidateMap.size < (s3TargetCount + 10) && !candidateMap.has(item.ch)) {
         candidateMap.set(item.ch, item);
       }
     });
@@ -1330,7 +1335,7 @@ function buildStage3Questions() {
   });
 
   scored.sort((a, b) => b.score - a.score);
-  const pickedEntries = shuffle(scored.slice(0, Math.min(15, scored.length)));
+  const pickedEntries = shuffle(scored.slice(0, Math.min(s3TargetCount, scored.length)));
   const distractorPool = candidates.length >= 4 ? candidates : scopePool;
 
   s3List = pickedEntries.map(entry => {
@@ -1371,6 +1376,12 @@ function renderStage3Q() {
       ? `🎯 本轮共 <strong>${s3List.length}</strong> 道考题，其中 <strong>${wrongCnt}</strong> 题来自第1、2关常错字与历史易错字！ <span style="background:#fff; color:#be123c; padding:1px 6px; border-radius:6px; margin-left:4px;">${q.reasonTag}</span>`
       : `🎯 本轮共 <strong>${s3List.length}</strong> 道课本核心选词填空考题（第1、2关若答错会自动优先纳入本关考测）`;
   }
+  const hdrBadge = document.getElementById('s3HeaderBadge');
+  if (hdrBadge) hdrBadge.innerText = `第3关 · 错字专项选词填空（${s3List.length}题）`;
+  const answeredSoFar = s3Idx + (s3Answered ? 1 : 0);
+  const pctNow = answeredSoFar > 0 ? Math.round((s3CorrectCount / answeredSoFar) * 100) : 0;
+  const accBadge = document.getElementById('s3LiveAccuracyBadge');
+  if (accBadge) accBadge.innerText = `正确率：${pctNow}% (${s3CorrectCount}/${answeredSoFar})`;
   document.getElementById('s3Progress').innerText = `第 ${s3Idx + 1} / ${s3List.length} 题`;
   document.getElementById('s3Sentence').innerText = q.prompt;
   document.getElementById('s3Hint').innerText = q.subHint;
@@ -1417,6 +1428,10 @@ function checkStage3Ans(btnEl, chosen, q) {
     syncAll();
     updateDashboard();
   }
+  const answeredAfter = s3Idx + 1;
+  const pctAfter = Math.round((s3CorrectCount / answeredAfter) * 100);
+  const accBadgeAfter = document.getElementById('s3LiveAccuracyBadge');
+  if (accBadgeAfter) accBadgeAfter.innerText = `正确率：${pctAfter}% (${s3CorrectCount}/${answeredAfter})`;
   speakChinese(`${q.item.ch}，${q.item.words.split('、')[0]}`);
   document.getElementById('s3NextBtn').style.display = 'block';
 }
@@ -1426,7 +1441,8 @@ function nextStage3Q() {
     s3Idx += 1;
     renderStage3Q();
   } else {
-    awardStageStars('s3', 2, `第3关【选词填空】完成（答对 ${s3CorrectCount}/${s3List.length} 题）！现在进入第4关：回归阅读（直接检验刚才复习的字词）！`);
+    const finalPct = s3List.length > 0 ? Math.round((s3CorrectCount / s3List.length) * 100) : 0;
+    awardStageStars('s3', 2, `第3关【选词填空】完成！本次正确率：${finalPct}%（答对 ${s3CorrectCount}/${s3List.length} 题）！现在进入第4关：回归阅读（直接检验刚才复习的字词）！`);
     goStage(4);
   }
 }
