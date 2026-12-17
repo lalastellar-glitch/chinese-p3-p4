@@ -245,7 +245,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft
 <div id="s2RevPy" class="pinyin-display">kē</div>
 <div id="s2RevWords" class="words-display">科学、科目</div>
 <div id="s2RevTip" class="tip-display">💡 提示</div>
-<div style="font-size:12.5px; color:#e11d48; font-weight:800; text-align:center; margin-top:6px;">📌 记忆曲线已重置回【第1天】，并塞回队列末尾继续死磕！</div>
+<div id="s2ResetNotice" style="font-size:12.5px; color:#e11d48; font-weight:800; text-align:center; margin-top:6px;">📌 已放回队列中稍后重测！</div>
 <button class="btn-next" onclick="continueStage2AfterMiss()">记住了，继续死磕下一个 →</button>
 </div>
 <div id="s2ActionBtns" class="screen-actions">
@@ -367,7 +367,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft
 <div id="s4TrackerPhase" style="display:none;">
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
     <strong style="font-size:15px; color:#581c87;">📊 词库听写总汇与长期记忆追踪表</strong>
-    <button onclick="backToStage4Study()" style="font-size:12px; font-weight:800; background:#e2e8f0; border:none; border-radius:8px; padding:5px 12px; cursor:pointer;">返回5词学习 ✕</button>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button onclick="openDictPrintModal()" style="font-size:12px; font-weight:800; background:#7e22ce; color:#fff; border:none; border-radius:8px; padding:5px 12px; cursor:pointer;">🖨️ 自选田字格组卷</button>
+      <button onclick="backToStage4Study()" style="font-size:12px; font-weight:800; background:#e2e8f0; border:none; border-radius:8px; padding:5px 12px; cursor:pointer;">返回5词学习 ✕</button>
+    </div>
   </div>
   <div id="s4TrackerStatsBar" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px; text-align:center;"></div>
   <div style="display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
@@ -393,6 +396,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft
 <div class="big-char-box" style="padding:20px 14px;">
 <div style="font-size:13.5px; font-weight:800; color:#7e22ce; margin-bottom:6px;">🎧 请听语音与句子语境，写出括号里的词语（可用纸笔或下方手写板）：</div>
 <div id="s4PinyinPrompt" class="pinyin-display" style="font-size:30px;">tí xǐng</div>
+<div id="s4PinyinToggleWrap" style="display:none; text-align:center; margin-bottom:4px;">
+  <button type="button" onclick="revealStage4PinyinHint()" style="font-size:12px; font-weight:800; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; border-radius:8px; padding:4px 10px; cursor:pointer;">👀 显示拼音提示（第7/21天盲听模式）</button>
+</div>
 <div id="s4SentPrompt" class="sentence-display" style="margin-top:8px; color:#1e293b;">同学们（ ______ ）他要注意排队秩序。</div>
 <div style="margin-top:12px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
 <button class="audio-btn" style="font-size:14px; padding:7px 14px; background:#f3e8ff; border-color:#d8b4fe; color:#6b21a8;" onclick="speakStage4Current()">🔊 听语音报词（读两遍）</button>
@@ -458,6 +464,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft
 <div style="display:flex; gap:5px; flex-wrap:wrap;">
 <button onclick="testAudioUnlock()" style="font-size:11px; font-weight:700; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; border-radius:8px; padding:4px 9px; cursor:pointer;">🔊 解锁声音</button>
 <button onclick="openCustomImportModal()" style="font-size:11px; font-weight:700; background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; border-radius:8px; padding:4px 9px; cursor:pointer;">➕ 粘贴生字</button>
+<button onclick="exportZhBackupJson()" style="font-size:11px; font-weight:700; background:#dcfce7; color:#15803d; border:1px solid #86efac; border-radius:8px; padding:4px 9px; cursor:pointer;">💾 备份数据</button>
 <button onclick="openPrintModal()" style="font-size:11px; font-weight:700; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:4px 9px; cursor:pointer;">🖨️ 打印</button>
 </div>
 </div>
@@ -752,7 +759,7 @@ function saveLocal() {
 function syncAll() {
   saveLocal();
   if (dbRef) {
-    dbRef.set({
+    dbRef.update({
       screened: zhStore.screened,
       unknownList: zhStore.unknownList,
       masteredList: zhStore.masteredList,
@@ -1222,12 +1229,17 @@ function missStage2Char() {
   const item = s2Queue[0];
   item._missedInS2 = true;
   item._s2MissCount = (item._s2MissCount || 0) + 1;
+  let s2ResetNote = '';
   if (!zhStore.progress[item.ch]) {
     zhStore.progress[item.ch] = { streak: 0, mistakes: 1, nextDue: todayStr };
+    s2ResetNote = '当前处于【第1天】，已放回队列中稍后重测！';
   } else {
-    zhStore.progress[item.ch].streak = 0;
-    zhStore.progress[item.ch].mistakes = (zhStore.progress[item.ch].mistakes || 0) + 1;
-    zhStore.progress[item.ch].nextDue = todayStr;
+    const p = zhStore.progress[item.ch];
+    const stageLabels = ['第1天', '第3天', '第7天', '第21天'];
+    const curLabel = stageLabels[Math.min(p.streak || 0, 3)];
+    s2ResetNote = `已保留【${curLabel}】阶梯（全阶段原地重测不重置），并放回队列中稍后重测！`;
+    p.mistakes = (p.mistakes || 0) + 1;
+    p.nextDue = todayStr;
   }
   if (!zhStore.unknownList.includes(item.ch)) {
     zhStore.unknownList.push(item.ch);
@@ -1239,6 +1251,8 @@ function missStage2Char() {
   document.getElementById('s2RevPy').innerText = item.py;
   document.getElementById('s2RevWords').innerText = `常用词组：${item.words}`;
   document.getElementById('s2RevTip').innerHTML = `💡 ${item.tip}`;
+  const s2NoticeEl = document.getElementById('s2ResetNotice');
+  if (s2NoticeEl) s2NoticeEl.innerText = '📌 ' + s2ResetNote;
   document.getElementById('s2ActionBtns').style.display = 'none';
   document.getElementById('s2RevealArea').style.display = 'block';
   speakChinese(`${item.ch}，${item.words.split('、')[0]}`);
@@ -1260,7 +1274,7 @@ function flagStage1HardChar() {
   if (!zhStore.progress[item.ch]) {
     zhStore.progress[item.ch] = { streak: 0, mistakes: 1, nextDue: todayStr };
   } else {
-    zhStore.progress[item.ch].streak = 0;
+    // 全阶段原地重测不重置
     zhStore.progress[item.ch].mistakes = (zhStore.progress[item.ch].mistakes || 0) + 1;
     zhStore.progress[item.ch].nextDue = todayStr;
   }
@@ -1419,7 +1433,7 @@ function checkStage3Ans(btnEl, chosen, q) {
     if (!zhStore.progress[q.item.ch]) {
       zhStore.progress[q.item.ch] = { streak: 0, mistakes: 1, nextDue: todayStr };
     } else {
-      zhStore.progress[q.item.ch].streak = 0;
+      // 全阶段原地重测不重置
       zhStore.progress[q.item.ch].mistakes = (zhStore.progress[q.item.ch].mistakes || 0) + 1;
       zhStore.progress[q.item.ch].nextDue = todayStr;
     }
@@ -2078,7 +2092,22 @@ function renderStage4TestCard() {
   const item = s4Queue[s4Idx];
   document.getElementById('s4CatTag').innerText = item.cat;
   document.getElementById('s4Progress').innerText = `听写测试：第 ${s4Idx + 1} / ${s4Queue.length} 词`;
-  document.getElementById('s4PinyinPrompt').innerText = item.py;
+  const dpCur = zhStore.dictProgress[item.w];
+  const curDictStreak = dpCur ? (dpCur.streak || 0) : 0;
+  const pyEl = document.getElementById('s4PinyinPrompt');
+  const pyWrap = document.getElementById('s4PinyinToggleWrap');
+  if (curDictStreak >= 2) {
+    pyEl.innerText = '🎧 （盲听模式：已隐藏拼音）';
+    pyEl.style.fontSize = '18px';
+    pyEl.style.color = '#94a3b8';
+    pyEl.dataset.realPy = item.py;
+    if (pyWrap) pyWrap.style.display = 'block';
+  } else {
+    pyEl.innerText = item.py;
+    pyEl.style.fontSize = '30px';
+    pyEl.style.color = '#0284c7';
+    if (pyWrap) pyWrap.style.display = 'none';
+  }
   document.getElementById('s4SentPrompt').innerText = item.sent.replace(`（${item.w}）`, '（ ________ ）');
   document.getElementById('s4RevealBtn').style.display = 'block';
   document.getElementById('s4AnswerArea').style.display = 'none';
@@ -2119,7 +2148,7 @@ function markStage4Result(isCorrect) {
     if (!zhStore.dictMasteredList.includes(item.w)) zhStore.dictMasteredList.push(item.w);
     zhStore.dictWrongList = zhStore.dictWrongList.filter(w => w !== item.w);
   } else {
-    dp.streak = 0;
+    // 全阶段原地重测不重置
     dp.mistakes = (dp.mistakes || 0) + 1;
     dp.nextDue = todayStr;
     if (!zhStore.dictWrongList.includes(item.w)) zhStore.dictWrongList.push(item.w);
@@ -2481,10 +2510,12 @@ function checkQuizAnswer(btnEl, chosen, correctPrimary, item) {
       <div class="words-display" style="text-align:left; font-size:20px; margin-top:4px;"><strong>拼音：</strong>${item.py} ｜ <strong>配词：</strong>${item.words}</div>
       <div class="tip-display" style="margin-top:6px;">💡 ${item.tip}</div>${gradNotice}`;
   } else {
-    p.streak = 0;
+    const stageLabels = ['第1天', '第3天', '第7天', '第21天'];
+    const curLabel = stageLabels[Math.min(p.streak || 0, 3)];
+    const qzMsg = `❌ 读音记混了，已保留【${curLabel}】节点原地重测（不重置）`;
     p.mistakes = (p.mistakes || 0) + 1;
     p.nextDue = todayStr;
-    fbBox.innerHTML = `<div style="color:#e11d48; font-weight:800;">❌ 读音记混了，已重置回第1天复习节点</div>
+    fbBox.innerHTML = `<div style="color:#e11d48; font-weight:800;">${qzMsg}</div>
       <div class="words-display" style="text-align:left; font-size:20px; margin-top:4px;"><strong>正确拼音：</strong><span style="color:#0284c7;">${item.py}</span> ｜ <strong>配词：</strong>${item.words}</div>
       <div class="tip-display" style="margin-top:6px;">💡 ${item.tip}</div>`;
   }
@@ -2837,6 +2868,108 @@ function parentAdjustStars() {
   }
 }
 
+
+function exportZhBackupJson() {
+  try {
+    const dataStr = JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      app: 'chinese_p3_p4_data',
+      store: zhStore
+    }, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chinese_app_backup_${todayStr}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    alert('备份导出失败，请重试。');
+  }
+}
+
+function revealStage4PinyinHint() {
+  const pyEl = document.getElementById('s4PinyinPrompt');
+  const pyWrap = document.getElementById('s4PinyinToggleWrap');
+  if (pyEl && pyEl.dataset.realPy) {
+    pyEl.innerText = pyEl.dataset.realPy;
+    pyEl.style.fontSize = '30px';
+    pyEl.style.color = '#0284c7';
+  }
+  if (pyWrap) pyWrap.style.display = 'none';
+}
+
+function openDictPrintModal() {
+  const pool = getFilteredStage4Pool();
+  const listEl = document.getElementById('dictPrintCheckList');
+  if (!listEl) return;
+  let html = '';
+  pool.forEach((item, idx) => {
+    const st = getDictWordStatus(item.w);
+    const defaultChecked = idx < 10 ? 'checked' : '';
+    html += `<label style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid #f1f5f9; font-size:13px; cursor:pointer;">
+      <input type="checkbox" class="dict-print-cb" value="${idx}" ${defaultChecked}>
+      <span style="font-size:11px; color:#64748b; font-weight:800;">#${idx + 1}</span>
+      <strong style="font-family:var(--kaiti-font); font-size:18px; color:#0f172a;">${item.w}</strong>
+      <span style="font-size:12px; color:#0284c7;">${item.py}</span>
+      <span style="font-size:10.5px; color:${st.color}; margin-left:auto;">${st.label}</span>
+    </label>`;
+  });
+  listEl.innerHTML = html;
+  document.getElementById('dictPrintModal').style.display = 'flex';
+}
+
+function closeDictPrintModal() {
+  const m = document.getElementById('dictPrintModal');
+  if (m) m.style.display = 'none';
+}
+
+function selectAllDictPrint(first10) {
+  const cbs = document.querySelectorAll('.dict-print-cb');
+  cbs.forEach((cb, i) => { cb.checked = first10 ? (i < 10) : false; });
+}
+
+function executeDictPrint() {
+  const pool = getFilteredStage4Pool();
+  const showPy = document.getElementById('dictPrintShowPy').checked;
+  const chosen = [];
+  document.querySelectorAll('.dict-print-cb:checked').forEach(cb => {
+    const idx = parseInt(cb.value, 10);
+    if (pool[idx]) chosen.push({ item: pool[idx], num: idx + 1 });
+  });
+  if (chosen.length === 0) {
+    alert('请至少勾选 1 个词语！');
+    return;
+  }
+  const sheet = document.getElementById('printSheet');
+  const grid = document.getElementById('printGridContainer');
+  document.getElementById('printCount').innerText = `${chosen.length} 词（听写田字格卷）`;
+  grid.style.display = 'block';
+  let html = '';
+  chosen.forEach((entry, i) => {
+    const blankSent = entry.item.sent.replace(`（${entry.item.w}）`, '（ __________ ）');
+    const boxes = Array.from({ length: Math.min(entry.item.w.length, 8) }).map(() =>
+      `<span style="display:inline-block; width:38px; height:38px; border:1.5px solid #333; margin-right:4px; position:relative; vertical-align:middle;">
+        <span style="position:absolute; left:0; right:0; top:50%; border-top:1px dashed #ccc;"></span>
+        <span style="position:absolute; top:0; bottom:0; left:50%; border-left:1px dashed #ccc;"></span>
+      </span>`
+    ).join('');
+    html += `<div style="border-bottom:1px dashed #999; padding:10px 4px; page-break-inside:avoid;">
+      <div style="font-size:11pt; margin-bottom:6px;">
+        <strong>${i + 1}.</strong> <span style="color:#666; font-size:9.5pt;">[总表#${entry.num}]</span>
+        ${showPy ? `<span style="font-weight:bold; color:#000; margin-left:6px;">${entry.item.py}</span>` : ''}
+        <span style="margin-left:8px; font-family:var(--kaiti-font); font-size:12pt;">${blankSent}</span>
+      </div>
+      <div style="margin-top:4px;">${boxes}</div>
+    </div>`;
+  });
+  grid.innerHTML = html;
+  closeDictPrintModal();
+  setTimeout(() => window.print(), 150);
+}
+
 function openPrintModal() {
   const grid = document.getElementById('printGridContainer');
   const allUnknownChars = Array.from(new Set([...(zhStore.customPriorityChars || []), ...(zhStore.unknownList || [])]));
@@ -2873,5 +3006,26 @@ buildStage4Queue();
 initScreening();
 updateDashboard();
 </script>
+
+<div id="dictPrintModal" class="no-print" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; justify-content:center; align-items:center; padding:12px;">
+  <div style="background:#fff; border-radius:20px; padding:18px; width:100%; max-width:640px; max-height:90vh; overflow-y:auto; box-shadow:0 10px 25px rgba(0,0,0,0.25);">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:10px; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:16px; color:#581c87;">🖨️ 自选听写田字格试卷打印</h3>
+      <button onclick="closeDictPrintModal()" style="background:#f1f5f9; border:none; border-radius:8px; padding:5px 10px; font-weight:800; cursor:pointer;">✕ 关闭</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; background:#f8fafc; padding:8px 10px; border-radius:10px; margin-bottom:10px;">
+      <label style="font-size:12.5px; font-weight:700; color:#334155; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+        <input type="checkbox" id="dictPrintShowPy" checked> 打印时显示拼音（不勾则为纯盲听卷）
+      </label>
+      <div style="display:flex; gap:6px;">
+        <button onclick="selectAllDictPrint(true)" style="background:#fff; border:1px solid #cbd5e1; border-radius:7px; padding:4px 8px; font-size:11.5px; font-weight:800; cursor:pointer;">全选前10词</button>
+        <button onclick="selectAllDictPrint(false)" style="background:#fff; border:1px solid #cbd5e1; border-radius:7px; padding:4px 8px; font-size:11.5px; font-weight:800; cursor:pointer;">清空</button>
+      </div>
+    </div>
+    <div id="dictPrintCheckList" style="max-height:280px; overflow-y:auto; border:1.5px solid #e2e8f0; border-radius:12px; padding:8px; margin-bottom:12px;"></div>
+    <button onclick="executeDictPrint()" style="width:100%; background:#7e22ce; color:#fff; border:none; padding:12px; border-radius:12px; font-size:14.5px; font-weight:800; cursor:pointer;">🖨️ 生成田字格听写卷并打印</button>
+  </div>
+</div>
+
 </body>
 </html>
