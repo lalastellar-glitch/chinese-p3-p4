@@ -710,6 +710,8 @@ if (!Array.isArray(zhStore.customRewards) || zhStore.customRewards.length === 0)
   zhStore.customRewards = [...DEFAULT_SHOP_REWARDS];
 }
 if (typeof zhStore.stars !== 'number') zhStore.stars = null;
+if (typeof zhStore.lastStage !== 'number') zhStore.lastStage = 1;
+if (typeof zhStore.lastS1Idx !== 'number') zhStore.lastS1Idx = 0;
 
 if (sharedStarsRef) {
   sharedStarsRef.on('value', (snap) => {
@@ -746,8 +748,24 @@ if (dbRef) {
       if (val.dictProgress) zhStore.dictProgress = { ...zhStore.dictProgress, ...val.dictProgress };
       if (Array.isArray(val.customRewards) && val.customRewards.length > 0) zhStore.customRewards = val.customRewards;
       if (Array.isArray(val.redeemHistory)) zhStore.redeemHistory = val.redeemHistory;
+      if (typeof val.lastStage === 'number') zhStore.lastStage = val.lastStage;
+      if (typeof val.lastS1Idx === 'number') zhStore.lastS1Idx = val.lastS1Idx;
       saveLocal();
       updateDashboard();
+      if (!window._zhCloudFirstSynced) {
+        window._zhCloudFirstSynced = true;
+        rebuildDaily30(true);
+      } else {
+        const beforeLen = daily30List.length;
+        daily30List = daily30List.filter(x => !isCharCompletedAll4(x.ch));
+        s2Queue = s2Queue.filter(x => !isCharCompletedAll4(x.ch));
+        if (s1Idx >= daily30List.length) s1Idx = Math.max(0, daily30List.length - 1);
+        if (daily30List.length === 0 && beforeLen > 0) rebuildDaily30(false);
+        else if (currentMode === 'pass') {
+          if (currentStage === 1) renderStage1();
+          if (currentStage === 2) renderStage2();
+        }
+      }
     }
   });
 }
@@ -771,7 +789,9 @@ function syncAll() {
       progress: zhStore.progress,
       dictProgress: zhStore.dictProgress,
       customRewards: zhStore.customRewards,
-      redeemHistory: zhStore.redeemHistory
+      redeemHistory: zhStore.redeemHistory,
+      lastStage: zhStore.lastStage || 1,
+      lastS1Idx: zhStore.lastS1Idx || 0
     });
   }
   if (sharedStarsRef && typeof zhStore.stars === 'number') {
@@ -785,6 +805,13 @@ function graduateMasteredChar(ch) {
   if (!zhStore.unknownList.includes(ch)) zhStore.unknownList.push(ch);
   if (!zhStore.progress[ch]) zhStore.progress[ch] = { streak: 4, mistakes: 0, nextDue: '2099-12-31' };
   if ((zhStore.progress[ch].streak || 0) < 4) zhStore.progress[ch].streak = 4;
+  if (Array.isArray(daily30List)) {
+    daily30List = daily30List.filter(x => x.ch !== ch);
+    if (s1Idx >= daily30List.length) s1Idx = Math.max(0, daily30List.length - 1);
+  }
+  if (Array.isArray(s2Queue)) {
+    s2Queue = s2Queue.filter(x => x.ch !== ch);
+  }
 }
 
 // ==========================================
@@ -984,10 +1011,15 @@ function getStrictUnknownPool() {
       else strictObjs.push({ id: 'custom_' + c, ch: c, grade: '自定义生字', lesson: '家长导入', py: '点击听读音', words: c + '字词', tip: '家长重点导入的不会字' });
     }
   });
-  // 按闯关次数（streak）从高到低排序，优先攻克快通关的生字
+  // 优先推送艾宾浩斯已到期（nextDue <= todayStr）的字，未到期的排在后面，避免每天重复刷同一个刚练过的字
   strictObjs.sort((a, b) => {
-    const sa = (zhStore.progress[a.ch] && zhStore.progress[a.ch].streak) || 0;
-    const sb = (zhStore.progress[b.ch] && zhStore.progress[b.ch].streak) || 0;
+    const pa = zhStore.progress[a.ch] || {};
+    const pb = zhStore.progress[b.ch] || {};
+    const dueA = (!pa.nextDue || pa.nextDue <= todayStr) ? 0 : 1;
+    const dueB = (!pb.nextDue || pb.nextDue <= todayStr) ? 0 : 1;
+    if (dueA !== dueB) return dueA - dueB;
+    const sa = pa.streak || 0;
+    const sb = pb.streak || 0;
     return sb - sa;
   });
   return strictObjs;
@@ -1060,7 +1092,7 @@ function buildDynamicDailyPassages() {
   return [...dynamicPassages, ...baseList];
 }
 
-function rebuildDaily30() {
+function rebuildDaily30(restorePosition) {
   const dailyTargetCount = currentScope === 'P5' ? 15 : 30;
   let strictObjs = getStrictUnknownPool();
   // 若不会字本为空，默认加载当前年级核心生字供孩子直接闯关练习，确保第1关随时可点！
@@ -1068,7 +1100,12 @@ function rebuildDaily30() {
     strictObjs = getScopeCharPool().slice(0, dailyTargetCount);
   }
   daily30List = strictObjs.slice(0, dailyTargetCount);
-  s1Idx = 0;
+  if (restorePosition && typeof zhStore.lastS1Idx === 'number' && zhStore.lastS1Idx >= 0 && zhStore.lastS1Idx < daily30List.length) {
+    s1Idx = zhStore.lastS1Idx;
+  } else {
+    s1Idx = 0;
+    zhStore.lastS1Idx = 0;
+  }
   s2Queue = shuffle([...daily30List]);
 
   // 自动将今日练习的生字融入专属阅读篇章，无需手动复制粘贴！
@@ -1084,6 +1121,9 @@ function rebuildDaily30() {
 
 function goStage(n) {
   currentStage = n;
+  zhStore.lastStage = n;
+  saveLocal();
+  if (dbRef) dbRef.update({ lastStage: n });
   document.getElementById('stage1Box').style.display = n === 1 ? 'block' : 'none';
   document.getElementById('stage2Box').style.display = n === 2 ? 'block' : 'none';
   document.getElementById('stage3Box').style.display = n === 3 ? 'block' : 'none';
@@ -1123,6 +1163,10 @@ function awardStageStars(stageKey, starsToAdd, msg) {
 
 // --- 第1关：认字热身 ---
 function renderStage1() {
+  if (Array.isArray(daily30List) && daily30List.length > 0 && daily30List.some(x => isCharCompletedAll4(x.ch))) {
+    daily30List = daily30List.filter(x => !isCharCompletedAll4(x.ch));
+    if (s1Idx >= daily30List.length) s1Idx = Math.max(0, daily30List.length - 1);
+  }
   const matchTipEl = document.getElementById('s1PassageMatchTip');
   if (daily30List.length === 0) {
     document.getElementById('s1LessonTag').innerText = `纯不会字模式 · 暂无不会字`;
@@ -1168,6 +1212,9 @@ function nextStage1Char() {
   }
   if (s1Idx < daily30List.length - 1) {
     s1Idx += 1;
+    zhStore.lastS1Idx = s1Idx;
+    saveLocal();
+    if (dbRef) dbRef.update({ lastS1Idx: s1Idx });
     renderStage1();
     speakStage1Current();
   } else {
@@ -1179,6 +1226,9 @@ function nextStage1Char() {
 
 // --- 第2关：脱帽秒读（满4阶自动从不会字本彻底删除） ---
 function renderStage2() {
+  if (Array.isArray(s2Queue) && s2Queue.length > 0) {
+    s2Queue = s2Queue.filter(x => !isCharCompletedAll4(x.ch));
+  }
   document.getElementById('s2RemainText').innerText = `待清零：${s2Queue.length} 字`;
   document.getElementById('s2RevealArea').style.display = 'none';
   document.getElementById('s2ActionBtns').style.display = 'grid';
@@ -3001,10 +3051,13 @@ function updateDashboard() {
   document.getElementById('statMastered').innerText = zhStore.masteredList.length;
 }
 
-rebuildDaily30();
+rebuildDaily30(true);
 buildStage4Queue();
 initScreening();
 updateDashboard();
+if (zhStore.lastStage >= 1 && zhStore.lastStage <= 4 && zhStore.lastStage !== 1) {
+  goStage(zhStore.lastStage);
+}
 </script>
 
 <div id="dictPrintModal" class="no-print" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; justify-content:center; align-items:center; padding:12px;">
