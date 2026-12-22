@@ -712,6 +712,7 @@ if (!Array.isArray(zhStore.customRewards) || zhStore.customRewards.length === 0)
 if (typeof zhStore.stars !== 'number') zhStore.stars = null;
 if (typeof zhStore.lastStage !== 'number') zhStore.lastStage = 1;
 if (typeof zhStore.lastS1Idx !== 'number') zhStore.lastS1Idx = 0;
+if (!zhStore.lastS1Date) zhStore.lastS1Date = '';
 
 if (sharedStarsRef) {
   sharedStarsRef.on('value', (snap) => {
@@ -750,6 +751,7 @@ if (dbRef) {
       if (Array.isArray(val.redeemHistory)) zhStore.redeemHistory = val.redeemHistory;
       if (typeof val.lastStage === 'number') zhStore.lastStage = val.lastStage;
       if (typeof val.lastS1Idx === 'number') zhStore.lastS1Idx = val.lastS1Idx;
+      if (typeof val.lastS1Date === 'string') zhStore.lastS1Date = val.lastS1Date;
       saveLocal();
       updateDashboard();
       if (!window._zhCloudFirstSynced) {
@@ -791,7 +793,8 @@ function syncAll() {
       customRewards: zhStore.customRewards,
       redeemHistory: zhStore.redeemHistory,
       lastStage: zhStore.lastStage || 1,
-      lastS1Idx: zhStore.lastS1Idx || 0
+      lastS1Idx: zhStore.lastS1Idx || 0,
+      lastS1Date: zhStore.lastS1Date || ''
     });
   }
   if (sharedStarsRef && typeof zhStore.stars === 'number') {
@@ -1100,11 +1103,13 @@ function rebuildDaily30(restorePosition) {
     strictObjs = getScopeCharPool().slice(0, dailyTargetCount);
   }
   daily30List = strictObjs.slice(0, dailyTargetCount);
-  if (restorePosition && typeof zhStore.lastS1Idx === 'number' && zhStore.lastS1Idx >= 0 && zhStore.lastS1Idx < daily30List.length) {
+  const isSameDay = zhStore.lastS1Date === todayStr;
+  if (restorePosition && isSameDay && typeof zhStore.lastS1Idx === 'number' && zhStore.lastS1Idx >= 0 && zhStore.lastS1Idx < daily30List.length) {
     s1Idx = zhStore.lastS1Idx;
   } else {
     s1Idx = 0;
     zhStore.lastS1Idx = 0;
+    zhStore.lastS1Date = todayStr;
   }
   s2Queue = shuffle([...daily30List]);
 
@@ -1150,6 +1155,11 @@ function awardStageStars(stageKey, starsToAdd, msg) {
   if (!zhStore.stageDoneToday[todayStr]) zhStore.stageDoneToday[todayStr] = {};
   const already = zhStore.stageDoneToday[todayStr][stageKey];
   zhStore.stageDoneToday[todayStr][stageKey] = true;
+  if (stageKey === 's4' && typeof firebase !== 'undefined' && firebase.database) {
+    try {
+      firebase.database().ref(`shared_student_data/dailyLogs/${todayStr}/chineseDone`).set(true);
+    } catch(e) {}
+  }
   if (!already) {
     zhStore.stars = (zhStore.stars || 0) + starsToAdd;
     alert(`🎉 ${msg}\n获得今日通关奖励 +${starsToAdd} ⭐！`);
@@ -1213,11 +1223,15 @@ function nextStage1Char() {
   if (s1Idx < daily30List.length - 1) {
     s1Idx += 1;
     zhStore.lastS1Idx = s1Idx;
+    zhStore.lastS1Date = todayStr;
     saveLocal();
-    if (dbRef) dbRef.update({ lastS1Idx: s1Idx });
+    if (dbRef) dbRef.update({ lastS1Idx: s1Idx, lastS1Date: todayStr });
     renderStage1();
     speakStage1Current();
   } else {
+    s1Idx = 0;
+    zhStore.lastS1Idx = 0;
+    zhStore.lastS1Date = todayStr;
     awardStageStars('s1', 2, '第1关【认字热身】全部读完！现在进入第2关：无拼音脱帽秒读挑战！');
     s2Queue = shuffle([...daily30List]);
     goStage(2);
